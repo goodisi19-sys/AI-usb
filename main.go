@@ -211,6 +211,7 @@ func selectUSB(query func(...string) (string, error)) (string, error) {
 
 func monitor(ctx context.Context, path, key string, b *bridge, listener net.Listener) {
 	var endpoint, serial, last string
+	consecutiveFailures := 0
 	cleanup := func() {}
 	defer func() { cleanup() }()
 	report := func(message string) {
@@ -221,10 +222,15 @@ func monitor(ctx context.Context, path, key string, b *bridge, listener net.List
 	}
 	for ctx.Err() == nil {
 		device, err := waitForPhone(path)
+		if err != nil && endpoint != "" && probe(endpoint, key) {
+			// The authenticated USB forward is still usable even if ADB discovery timed out.
+			device, err = serial, nil
+		}
 		if err != nil || device != serial {
 			b.configure("", "")
 			cleanup()
 			endpoint, serial = "", ""
+			consecutiveFailures = 0
 			cleanup = func() {}
 		}
 		switch {
@@ -240,9 +246,15 @@ func monitor(ctx context.Context, path, key string, b *bridge, listener net.List
 				report("USB-подключение установлено. Нажмите «Запустить» в USB AI Bridge")
 			}
 		case probe(endpoint, key):
+			consecutiveFailures = 0
 			b.configure(endpoint, key)
 			report("Android-сервис запущен. Локальный прокси: " + listener.Addr().String())
 		default:
+			consecutiveFailures++
+			if consecutiveFailures == 1 {
+				report("Проверка USB-моста задержалась. Повторяем")
+				break
+			}
 			b.configure("", "")
 			if forwardExists(path, serial, endpoint) {
 				report("Android-сервис недоступен. Проверьте USB AI Bridge на смартфоне")
