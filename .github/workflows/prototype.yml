@@ -21,14 +21,18 @@ jobs:
         with:
           go-version: '1.24.x'
           cache: false
-      - name: Install Chrome Headless Shell for local test traffic
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate pinned Chromium and ADB dependencies
         shell: pwsh
         run: |
-          $version = '158.0.8127.88'
-          $archive = Join-Path $env:RUNNER_TEMP 'chrome-headless-shell.zip'
-          Invoke-WebRequest "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-headless-shell-win64.zip" -OutFile $archive
-          Expand-Archive $archive -DestinationPath $env:RUNNER_TEMP
-          "USBAI_TEST_CHROME=$(Join-Path $env:RUNNER_TEMP 'chrome-headless-shell-win64/chrome-headless-shell.exe')" >> $env:GITHUB_ENV
+          python scripts/windows_dependencies.py "$env:RUNNER_TEMP/usbai-deps"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $deps = Join-Path $env:RUNNER_TEMP 'usbai-deps'
+          & (Join-Path $deps 'adb/adb.exe') version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "USBAI_TEST_CHROME=$(Join-Path $deps 'browser/chrome.exe')" >> $env:GITHUB_ENV
       - name: Test and build
         shell: pwsh
         run: |

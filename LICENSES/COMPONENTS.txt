@@ -1,0 +1,15 @@
+Ungoogled Chromium 158.0.8127.88-1.1
+https://github.com/ungoogled-software/ungoogled-chromium-windows/releases/tag/158.0.8127.88-1.1
+https://github.com/ungoogled-software/ungoogled-chromium/tree/158.0.8127.88-1
+https://chromium.googlesource.com/chromium/src/+/refs/tags/158.0.8127.88
+Third-party credits for the browser are available at chrome://credits.
+
+Android ADB 37.0.3 for Windows, including AdbWinApi and AdbWinUsbApi
+https://developer.android.com/tools/releases/platform-tools
+https://android.googlesource.com/platform/packages/modules/adb/
+https://android.googlesource.com/platform/development/+/refs/heads/main/host/windows/usb/
+See adb/NOTICE.txt for third-party notices from the upstream package.
+
+Go runtime
+https://go.dev/LICENSE
+See Go-LICENSE.txt and Go-PATENTS.txt.

@@ -44,7 +44,7 @@ func TestChromeProxyAndNoDirectFallback(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		args := []string{"--headless", "--disable-gpu", "--dump-dom"}
+		args := []string{"--headless", "--disable-gpu", "--enable-logging=stderr", "--dump-dom"}
 		if os.Getenv("USBAI_TEST_NO_SANDBOX") == "1" {
 			args = append(args, "--no-sandbox")
 		}
