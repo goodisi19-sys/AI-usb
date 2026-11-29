@@ -109,41 +109,14 @@ func (b *bridge) serve(listener net.Listener) {
 func adb(path string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	var output bytes.Buffer
+	var output, diagnostic bytes.Buffer
 	cmd := exec.CommandContext(ctx, path, append([]string{"-H", "127.0.0.1", "-P", "5037"}, args...)...)
 	cmd.Stdout = &output
+	cmd.Stderr = &diagnostic
 	if err := cmd.Run(); err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(diagnostic.String()))
 	}
 	return strings.TrimSpace(output.String()), nil
-}
-
-func findUSB(output string) (string, error) {
-	var serial string
-	for _, line := range strings.Split(output, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 2 || fields[0] == "List" {
-			continue
-		}
-		isUSB := false
-		for _, field := range fields[2:] {
-			isUSB = isUSB || strings.HasPrefix(field, "usb:")
-		}
-		if !isUSB {
-			continue
-		}
-		if fields[1] != "device" {
-			return "", fmt.Errorf("USB-устройство: %s. Проверьте отладку и подтверждение на телефоне", fields[1])
-		}
-		if serial != "" {
-			return "", errors.New("Оставьте подключённым один USB-смартфон")
-		}
-		serial = fields[0]
-	}
-	if serial == "" {
-		return "", errors.New("USB-смартфон не найден. Проверьте кабель, USB-отладку и драйвер")
-	}
-	return serial, nil
 }
 
 func connect(path, serial, key string) (string, func(), error) {
@@ -159,8 +132,8 @@ func connect(path, serial, key string) (string, func(), error) {
 		return "", nil, errors.New("ADB вернул недопустимый порт")
 	}
 	cleanup := func() { adb(path, "-s", serial, "forward", "--remove", "tcp:"+port) }
-	result, err := adb(path, "-s", serial, "shell", "am", "start", "-n", androidActivity, "--es", "session", key)
-	if err != nil || strings.Contains(result, "Error") {
+	result, err := adb(path, "-s", serial, "shell", "am", "start", "-W", "-n", androidActivity, "--es", "session", key)
+	if err != nil || !strings.Contains(result, "Status: ok") {
 		cleanup()
 		return "", nil, errors.New("Не удалось открыть USB AI Bridge на телефоне")
 	}
@@ -201,11 +174,38 @@ func forwardExists(path, serial, endpoint string) bool {
 }
 
 func waitForPhone(path string) (string, error) {
-	output, err := adb(path, "devices", "-l")
+	return selectUSB(func(args ...string) (string, error) {
+		return adb(path, args...)
+	})
+}
+
+func selectUSB(query func(...string) (string, error)) (string, error) {
+	// The Windows ADB USB backend can omit the devpath in "devices -l".
+	// Ask ADB to select a USB transport rather than interpreting that field.
+	serial, err := query("-d", "get-serialno")
 	if err != nil {
-		return "", errors.New("ADB не отвечает. Проверьте доступность adb.exe и ограничения организации")
+		reason := strings.ToLower(err.Error())
+		switch {
+		case strings.Contains(reason, "unauthorized"):
+			return "", errors.New("Подтвердите запрос «Разрешить отладку по USB?» на разблокированном телефоне")
+		case strings.Contains(reason, "offline"):
+			return "", errors.New("Телефон не отвечает по ADB. Переподключите USB-кабель")
+		case strings.Contains(reason, "more than one"):
+			return "", errors.New("Оставьте подключённым один USB-смартфон")
+		case strings.Contains(reason, "no devices"), strings.Contains(reason, "no device"), strings.Contains(reason, "not found"):
+			return "", errors.New("USB-смартфон не найден. Проверьте кабель передачи данных, USB-отладку и Windows-драйвер ADB")
+		default:
+			return "", errors.New("ADB не отвечает. Проверьте доступность adb.exe и ограничения организации")
+		}
 	}
-	return findUSB(output)
+	if serial == "" || serial == "unknown" || len(strings.Fields(serial)) != 1 {
+		return "", errors.New("ADB не вернул идентификатор USB-смартфона")
+	}
+	state, err := query("-s", serial, "get-state")
+	if err != nil || state != "device" {
+		return "", errors.New("USB-смартфон обнаружен. Разблокируйте его и подтвердите USB-отладку")
+	}
+	return serial, nil
 }
 
 func monitor(ctx context.Context, path, key string, b *bridge, listener net.Listener) {

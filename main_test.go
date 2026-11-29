@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"net"
 	"strings"
@@ -103,15 +104,39 @@ func TestRelayRestoresConnection(t *testing.T) {
 }
 
 func TestUSBDiscovery(t *testing.T) {
-	for _, tc := range []struct{ listing, want string }{
-		{"List of devices attached\n127.0.0.1:5555 device transport_id:1\nABC device usb:2-1 transport_id:2", "ABC"},
-		{"ABC unauthorized usb:2-1 transport_id:2", ""},
-		{"ABC device usb:2-1\nDEF device usb:2-2", ""},
-		{"127.0.0.1:5555 device transport_id:1", ""},
-	} {
-		got, err := findUSB(tc.listing)
-		if got != tc.want || (err == nil) != (tc.want != "") {
-			t.Fatalf("findUSB: %q, %v", got, err)
+	got, err := selectUSB(func(args ...string) (string, error) {
+		switch strings.Join(args, " ") {
+		case "-d get-serialno":
+			return "WindowsUSB", nil
+		case "-s WindowsUSB get-state":
+			return "device", nil
+		default:
+			t.Fatalf("unexpected command: %q", args)
+			return "", nil
 		}
+	})
+	if got != "WindowsUSB" || err != nil {
+		t.Fatalf("selectUSB: %q, %v", got, err)
+	}
+}
+
+func TestUSBDiscoveryDiagnostics(t *testing.T) {
+	for _, tc := range []struct{ reason, message string }{
+		{"adb: no devices/emulators found", "USB-смартфон не найден"},
+		{"adb: device unauthorized", "Разрешить отладку по USB"},
+		{"adb: more than one device", "один USB-смартфон"},
+		{"adb: device offline", "не отвечает по ADB"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			serial, err := selectUSB(func(args ...string) (string, error) {
+				if strings.Join(args, " ") != "-d get-serialno" {
+					t.Fatalf("unexpected command: %q", args)
+				}
+				return "", errors.New(tc.reason)
+			})
+			if serial != "" || err == nil || !strings.Contains(err.Error(), tc.message) {
+				t.Fatalf("selectUSB: %q, %v", serial, err)
+			}
+		})
 	}
 }
