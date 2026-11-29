@@ -110,7 +110,8 @@ func adb(path string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	var output, diagnostic bytes.Buffer
-	cmd := exec.CommandContext(ctx, path, append([]string{"-H", "127.0.0.1", "-P", "5037"}, args...)...)
+	// Use the local socket form so ADB can start its daemon when needed.
+	cmd := exec.CommandContext(ctx, path, append([]string{"-L", "tcp:5037"}, args...)...)
 	cmd.Stdout = &output
 	cmd.Stderr = &diagnostic
 	if err := cmd.Run(); err != nil {
