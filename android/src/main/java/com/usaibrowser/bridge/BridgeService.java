@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 public final class BridgeService extends Service {
     static volatile boolean running;
+    static volatile String diagnostic = "";
     static final AtomicLong received = new AtomicLong();
     static final AtomicLong sent = new AtomicLong();
     private final Set<Socket> sockets = new HashSet<>();
@@ -47,6 +48,7 @@ public final class BridgeService extends Service {
                 .setContentIntent(open)
                 .build());
         closeSession();
+        diagnostic = "";
         try {
             ServerSocket server = new ServerSocket();
             try {
@@ -59,6 +61,7 @@ public final class BridgeService extends Service {
             running = true;
             new Thread(() -> listen(server, key.getBytes(StandardCharsets.US_ASCII)), "USB listener").start();
         } catch (IOException error) {
+            diagnostic = "\nЛокальный порт 38471 недоступен";
             stopSelf();
         }
         return START_NOT_STICKY;

@@ -147,7 +147,7 @@ func findUSB(output string) (string, error) {
 }
 
 func connect(path, serial, key string) (string, func(), error) {
-	if _, err := adb(path, "-s", serial, "shell", "pm", "path", "com.usaibrowser.bridge"); err != nil {
+	if result, err := adb(path, "-s", serial, "shell", "pm", "path", "com.usaibrowser.bridge"); err != nil || !strings.HasPrefix(result, "package:") {
 		return "", nil, errors.New("Установите USB AI Bridge на смартфон")
 	}
 	port, err := adb(path, "-s", serial, "forward", "tcp:0", "tcp:38471")
@@ -180,6 +180,24 @@ func probe(endpoint, key string) bool {
 	var status [1]byte
 	_, err = io.ReadFull(conn, status[:])
 	return err == nil && status[0] == 1
+}
+
+func forwardExists(path, serial, endpoint string) bool {
+	_, port, err := net.SplitHostPort(endpoint)
+	if err != nil {
+		return false
+	}
+	output, err := adb(path, "forward", "--list")
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(output, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 3 && fields[0] == serial && fields[1] == "tcp:"+port && fields[2] == "tcp:38471" {
+			return true
+		}
+	}
+	return false
 }
 
 func waitForPhone(path string) (string, error) {
@@ -225,7 +243,14 @@ func monitor(ctx context.Context, path, key string, b *bridge, listener net.List
 			report("Android-сервис запущен. Локальный прокси: " + listener.Addr().String())
 		default:
 			b.configure("", "")
-			report("Android-сервис недоступен. Проверьте USB AI Bridge на смартфоне")
+			if forwardExists(path, serial, endpoint) {
+				report("Android-сервис недоступен. Проверьте USB AI Bridge на смартфоне")
+			} else {
+				cleanup()
+				endpoint, serial = "", ""
+				cleanup = func() {}
+				report("USB-канал прерван. Повторное подключение")
+			}
 		}
 		select {
 		case <-ctx.Done():
