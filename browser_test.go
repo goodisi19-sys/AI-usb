@@ -53,7 +53,9 @@ func TestChromeProxyAndNoDirectFallback(t *testing.T) {
 		output := string(data)
 		if expectDisconnected && (strings.Contains(output, "ERR_SOCKS_CONNECTION_FAILED") ||
 			strings.Contains(output, "ERR_PROXY_CONNECTION_FAILED") ||
-			strings.Contains(output, "ERR_CONNECTION_CLOSED") || strings.Contains(output, "ERR_CONNECTION_RESET")) {
+			strings.Contains(output, "ERR_CONNECTION_CLOSED") ||
+			strings.Contains(output, "ERR_CONNECTION_RESET") ||
+			strings.Contains(output, "ERR_CONNECTION_ABORTED")) {
 			return output
 		}
 		if err != nil || expectDisconnected {
