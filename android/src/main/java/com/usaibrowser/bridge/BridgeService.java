@@ -42,7 +42,7 @@ public final class BridgeService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         startForeground(1, new Notification.Builder(this, "bridge")
-                .setSmallIcon(android.R.drawable.ic_menu_share)
+                .setSmallIcon(R.drawable.ic_usb_notification)
                 .setContentTitle("USB AI Bridge")
                 .setContentText("USB-прокси")
                 .setContentIntent(open)

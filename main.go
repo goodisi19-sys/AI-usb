@@ -21,7 +21,10 @@ import (
 )
 
 //go:embed home.html
-var homePage []byte
+var homePage string
+
+//go:embed assets/usb-ai.png
+var brandIcon []byte
 
 const androidActivity = "com.usaibrowser.bridge/.MainActivity"
 
@@ -273,6 +276,12 @@ func monitor(ctx context.Context, path, key string, b *bridge, listener net.List
 	}
 }
 
+func homeURL() string {
+	icon := "data:image/png;base64," + base64.StdEncoding.EncodeToString(brandIcon)
+	page := strings.ReplaceAll(homePage, "{{icon}}", icon)
+	return "data:text/html;base64," + base64.StdEncoding.EncodeToString([]byte(page))
+}
+
 func browserArgs(profile, proxy, home string) []string {
 	return []string{
 		"--user-data-dir=" + profile,
@@ -324,7 +333,7 @@ func run() error {
 		defer close(done)
 		monitor(ctx, adbPath, hex.EncodeToString(key[:]), b, listener)
 	}()
-	cmd := exec.Command(chrome, browserArgs(filepath.Join(root, "profile"), listener.Addr().String(), "data:text/html;base64,"+base64.StdEncoding.EncodeToString(homePage))...)
+	cmd := exec.Command(chrome, browserArgs(filepath.Join(root, "profile"), listener.Addr().String(), homeURL())...)
 	err = cmd.Run()
 	cancel()
 	<-done

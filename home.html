@@ -1,28 +1,53 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>USB AI Browser</title>
+<link rel="icon" href="{{icon}}">
 <style>
-  :root { color-scheme: light dark; font: 17px system-ui, sans-serif; background: Canvas; color: CanvasText; }
-  body { max-width: 760px; margin: clamp(3rem, 12vh, 8rem) auto; padding: 0 1.25rem; }
-  h1 { font-size: clamp(2rem, 5vw, 3.5rem); margin: 0 0 1rem; }
-  p { line-height: 1.6; }
-  nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 0.75rem; margin-top: 2rem; }
-  a { padding: 1rem; border: 1px solid GrayText; border-radius: 0.6rem; color: LinkText; text-underline-offset: 0.2em; }
-  a:focus-visible { outline: 2px solid LinkText; outline-offset: 2px; }
+  :root {
+    color-scheme: dark;
+    font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+    color: #f4f7ff;
+    background: #101a2c;
+    --muted: #b6c3d9;
+    --panel: #1c2b43;
+    --line: #334966;
+    --accent: #74f3d5;
+  }
+  @media(prefers-color-scheme: light) {
+    :root { color-scheme: light; color: #172742; background: #eef5fc; --muted: #445a75; --panel: white; --line: #cddbea; --accent: #006c57; }
+  }
+  body { max-width: 54rem; margin: clamp(2rem, 8vh, 6rem) auto; padding: 0 1.5rem; }
+  header { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.75rem; }
+  header img { width: 4.25rem; height: 4.25rem; }
+  h1 { margin: 0; font-size: clamp(1.75rem, 5vw, 3rem); line-height: 1.15; letter-spacing: -.035em; }
+  p { margin: .4rem 0 0; color: var(--muted); }
+  .info { padding: .9rem 1.15rem; border: 1px solid var(--line); border-radius: 1rem; margin: 0 0 2rem; }
+  .info strong { color: var(--accent); }
+  h2 { margin: 0 0 .85rem; font-size: 1.15rem; }
+  nav { display: grid; grid-template-columns: repeat(auto-fit,minmax(12rem,1fr)); gap: .75rem; }
+  a { display: flex; justify-content: space-between; align-items: center; padding: 1.15rem; gap: .5rem; border: 1px solid var(--line); border-radius: 1rem; color: inherit; text-decoration: none; background: var(--panel); font-weight: 600; }
+  a:hover { border-color: var(--accent); }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  a span { color: var(--accent); }
+  footer { margin-top: 1.5rem; color: var(--muted); font-size: .875rem; }
 </style>
 <main>
-  <h1>USB AI Browser</h1>
-  <p>Статус USB-подключения отображается в окне запуска. Для закладок используйте Ctrl+D.</p>
-  <nav aria-label="Быстрые ссылки">
-    <a href="https://chatgpt.com/">ChatGPT</a>
-    <a href="https://gemini.google.com/">Google Gemini</a>
-    <a href="https://claude.ai/">Claude</a>
-    <a href="https://chat.deepseek.com/">DeepSeek</a>
-    <a href="https://www.perplexity.ai/">Perplexity</a>
-    <a href="https://aistudio.google.com/">Google AI Studio</a>
-    <a href="https://www.google.com/">Google</a>
+  <header>
+    <img src="{{icon}}" alt="">
+    <div><h1>USB AI Browser</h1><p>Браузер на ПК с интернетом телефона по USB</p></div>
+  </header>
+  <p class="info"><strong>USB-подключение</strong><br>Текущий статус отображается в окне лаунчера.</p>
+  <h2>Быстрый доступ</h2>
+  <nav aria-label="Быстрый доступ">
+    <a href="https://chatgpt.com/">ChatGPT <span aria-hidden="true">↗</span></a>
+    <a href="https://gemini.google.com/">Google Gemini <span aria-hidden="true">↗</span></a>
+    <a href="https://claude.ai/">Claude <span aria-hidden="true">↗</span></a>
+    <a href="https://chat.deepseek.com/">DeepSeek <span aria-hidden="true">↗</span></a>
+    <a href="https://www.perplexity.ai/">Perplexity <span aria-hidden="true">↗</span></a>
+    <a href="https://aistudio.google.com/">Google AI Studio <span aria-hidden="true">↗</span></a>
+    <a href="https://www.google.com/">Google <span aria-hidden="true">↗</span></a>
   </nav>
+  <footer>Чтобы добавить сайт в закладки, нажми <kbd>Ctrl</kbd> + <kbd>D</kbd>.</footer>
 </main>
-</html>

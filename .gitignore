@@ -8,3 +8,5 @@ local.properties
 launcher.lock
 profile/
 __pycache__/
+
+*_windows_amd64.syso

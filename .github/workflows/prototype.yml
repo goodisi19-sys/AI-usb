@@ -40,6 +40,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test -count=10 -v ./... | Tee-Object test-windows.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico assets/usb-ai.ico -o icon_windows_amd64.syso
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -trimpath -o USB-AI-Browser.exe .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $hash = (Get-FileHash USB-AI-Browser.exe -Algorithm SHA256).Hash.ToLowerInvariant()
