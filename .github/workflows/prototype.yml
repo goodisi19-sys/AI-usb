@@ -3,6 +3,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      sign_android:
+        description: Sign the APK using the repository's Android release key
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,6 +21,14 @@ jobs:
         with:
           go-version: '1.24.x'
           cache: false
+      - name: Install Chrome Headless Shell for local test traffic
+        shell: pwsh
+        run: |
+          $version = '158.0.8127.88'
+          $archive = Join-Path $env:RUNNER_TEMP 'chrome-headless-shell.zip'
+          Invoke-WebRequest "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-headless-shell-win64.zip" -OutFile $archive
+          Expand-Archive $archive -DestinationPath $env:RUNNER_TEMP
+          "USBAI_TEST_CHROME=$(Join-Path $env:RUNNER_TEMP 'chrome-headless-shell-win64/chrome-headless-shell.exe')" >> $env:GITHUB_ENV
       - name: Test and build
         shell: pwsh
         run: |
@@ -25,12 +38,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -trimpath -o USB-AI-Browser.exe .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash USB-AI-Browser.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  USB-AI-Browser.exe" | Set-Content -Encoding ascii SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: windows-prototype
           path: |
             USB-AI-Browser.exe
             test-windows.txt
+            SHA256SUMS.txt
   android:
     runs-on: ubuntu-latest
     steps:
@@ -39,8 +55,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Install Android platform and build tools
+        shell: bash
+        run: |
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$manager"
+          "$manager" 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -54,3 +74,31 @@ jobs:
             android/build/outputs/apk/release/*.apk
             android/build/reports/lint-results-release.*
             test-android.txt
+      - name: Sign Android release with configured key
+        if: github.event_name == 'workflow_dispatch' && inputs.sign_android
+        shell: bash
+        env:
+          USB_ANDROID_KEY: ${{ secrets.USB_ANDROID_KEYSTORE_BASE64 }}
+          USB_ANDROID_STORE_PASS: ${{ secrets.USB_ANDROID_KEYSTORE_PASSWORD }}
+          USB_ANDROID_KEY_PASS: ${{ secrets.USB_ANDROID_KEY_PASSWORD }}
+          USB_ANDROID_ALIAS: ${{ secrets.USB_ANDROID_KEY_ALIAS }}
+        run: |
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          test -n "$USB_ANDROID_KEY" && test -n "$USB_ANDROID_ALIAS"
+          printf '%s' "$USB_ANDROID_KEY" | base64 -d > "$key"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -f 4 android/build/outputs/apk/release/*-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$USB_ANDROID_ALIAS" \
+            --ks-pass env:USB_ANDROID_STORE_PASS --key-pass env:USB_ANDROID_KEY_PASS \
+            --out USB-AI-Bridge.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --verbose USB-AI-Bridge.apk
+          sha256sum USB-AI-Bridge.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.sign_android
+        with:
+          name: android-prototype-signed
+          path: |
+            USB-AI-Bridge.apk
+            SHA256SUMS.txt
