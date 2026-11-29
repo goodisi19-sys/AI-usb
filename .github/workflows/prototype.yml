@@ -106,3 +106,36 @@ jobs:
           path: |
             USB-AI-Bridge.apk
             SHA256SUMS.txt
+  portable:
+    if: github.event_name == 'workflow_dispatch' && inputs.sign_android
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-prototype
+          path: dist/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-prototype-signed
+          path: dist/android
+      - name: Package portable Windows test bundle
+        run: |
+          python scripts/package_windows.py dist/USB-AI-Browser-1.0-test-Windows-x64.zip \
+            --exe dist/windows/USB-AI-Browser.exe --apk dist/android/USB-AI-Bridge.apk \
+            --go-root "$(go env GOROOT)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-windows-x64
+          compression-level: 0
+          path: |
+            dist/USB-AI-Browser-1.0-test-Windows-x64.zip
+            dist/USB-AI-Browser-1.0-test-Windows-x64.zip.sha256
