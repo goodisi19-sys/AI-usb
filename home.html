@@ -3,7 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>USB AI Browser</title>
-<link rel="icon" href="{{icon}}">
+<script src="/status.js" defer></script>
+<link rel="icon" href="/icon.png">
 <style>
   :root {
     color-scheme: dark;
@@ -35,10 +36,10 @@
 </style>
 <main>
   <header>
-    <img src="{{icon}}" alt="">
+    <img src="/icon.png" alt="">
     <div><h1>USB AI Browser</h1><p>Браузер на ПК с интернетом телефона по USB</p></div>
   </header>
-  <p class="info"><strong>USB-подключение</strong><br>Текущий статус отображается в окне лаунчера.</p>
+  <p class="info"><strong>USB-подключение</strong><br><span id="usb-status" role="status">Ищем телефон по USB…</span></p>
   <h2>Быстрый доступ</h2>
   <nav aria-label="Быстрый доступ">
     <a href="https://chatgpt.com/">ChatGPT <span aria-hidden="true">↗</span></a>

@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	_ "embed"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -109,12 +108,14 @@ func (b *bridge) serve(listener net.Listener) {
 	}
 }
 
-func adb(path string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+func adb(parent context.Context, path string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
 	defer cancel()
 	var output, diagnostic bytes.Buffer
 	// Use the local socket form so ADB can start its daemon when needed.
 	cmd := exec.CommandContext(ctx, path, append([]string{"-L", "tcp:5037"}, args...)...)
+	quietChild(cmd)
+	cmd.WaitDelay = time.Second
 	cmd.Stdout = &output
 	cmd.Stderr = &diagnostic
 	if err := cmd.Run(); err != nil {
@@ -123,11 +124,11 @@ func adb(path string, args ...string) (string, error) {
 	return strings.TrimSpace(output.String()), nil
 }
 
-func connect(path, serial, key string) (string, func(), error) {
-	if result, err := adb(path, "-s", serial, "shell", "pm", "path", "com.usaibrowser.bridge"); err != nil || !strings.HasPrefix(result, "package:") {
+func connect(ctx context.Context, path, serial, key string) (string, func(), error) {
+	if result, err := adb(ctx, path, "-s", serial, "shell", "pm", "path", "com.usaibrowser.bridge"); err != nil || !strings.HasPrefix(result, "package:") {
 		return "", nil, errors.New("Установите USB AI Bridge на смартфон")
 	}
-	port, err := adb(path, "-s", serial, "forward", "tcp:0", "tcp:38471")
+	port, err := adb(ctx, path, "-s", serial, "forward", "tcp:0", "tcp:38471")
 	if err != nil {
 		return "", nil, errors.New("Не удалось создать ADB USB Forward")
 	}
@@ -135,8 +136,12 @@ func connect(path, serial, key string) (string, func(), error) {
 	if err != nil || number == 0 {
 		return "", nil, errors.New("ADB вернул недопустимый порт")
 	}
-	cleanup := func() { adb(path, "-s", serial, "forward", "--remove", "tcp:"+port) }
-	result, err := adb(path, "-s", serial, "shell", "am", "start", "-W", "-n", androidActivity, "--es", "session", key)
+	cleanup := func() {
+		release, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		defer cancel()
+		adb(release, path, "-s", serial, "forward", "--remove", "tcp:"+port)
+	}
+	result, err := adb(ctx, path, "-s", serial, "shell", "am", "start", "-W", "-n", androidActivity, "--es", "session", key)
 	if err != nil || !strings.Contains(result, "Status: ok") {
 		cleanup()
 		return "", nil, errors.New("Не удалось открыть USB AI Bridge на телефоне")
@@ -159,12 +164,12 @@ func probe(endpoint, key string) bool {
 	return err == nil && status[0] == 1
 }
 
-func forwardExists(path, serial, endpoint string) bool {
+func forwardExists(ctx context.Context, path, serial, endpoint string) bool {
 	_, port, err := net.SplitHostPort(endpoint)
 	if err != nil {
 		return false
 	}
-	output, err := adb(path, "forward", "--list")
+	output, err := adb(ctx, path, "forward", "--list")
 	if err != nil {
 		return false
 	}
@@ -177,9 +182,9 @@ func forwardExists(path, serial, endpoint string) bool {
 	return false
 }
 
-func waitForPhone(path string) (string, error) {
+func waitForPhone(ctx context.Context, path string) (string, error) {
 	return selectUSB(func(args ...string) (string, error) {
-		return adb(path, args...)
+		return adb(ctx, path, args...)
 	})
 }
 
@@ -212,19 +217,13 @@ func selectUSB(query func(...string) (string, error)) (string, error) {
 	return serial, nil
 }
 
-func monitor(ctx context.Context, path, key string, b *bridge, listener net.Listener) {
-	var endpoint, serial, last string
+func monitor(ctx context.Context, path, key string, b *bridge, report func(string)) {
+	var endpoint, serial string
 	consecutiveFailures := 0
 	cleanup := func() {}
 	defer func() { cleanup() }()
-	report := func(message string) {
-		if message != last {
-			fmt.Println(message)
-			last = message
-		}
-	}
 	for ctx.Err() == nil {
-		device, err := waitForPhone(path)
+		device, err := waitForPhone(ctx, path)
 		if err != nil && endpoint != "" && probe(endpoint, key) {
 			// The authenticated USB forward is still usable even if ADB discovery timed out.
 			device, err = serial, nil
@@ -241,7 +240,7 @@ func monitor(ctx context.Context, path, key string, b *bridge, listener net.List
 			report(err.Error())
 		case endpoint == "":
 			var release func()
-			endpoint, release, err = connect(path, device, key)
+			endpoint, release, err = connect(ctx, path, device, key)
 			if err != nil {
 				report(err.Error())
 			} else {
@@ -251,7 +250,7 @@ func monitor(ctx context.Context, path, key string, b *bridge, listener net.List
 		case probe(endpoint, key):
 			consecutiveFailures = 0
 			b.configure(endpoint, key)
-			report("Android-сервис запущен. Локальный прокси: " + listener.Addr().String())
+			report("USB-мост подключён. Можно открывать сайты через телефон")
 		default:
 			consecutiveFailures++
 			if consecutiveFailures == 1 {
@@ -259,7 +258,7 @@ func monitor(ctx context.Context, path, key string, b *bridge, listener net.List
 				break
 			}
 			b.configure("", "")
-			if forwardExists(path, serial, endpoint) {
+			if forwardExists(ctx, path, serial, endpoint) {
 				report("Android-сервис недоступен. Проверьте USB AI Bridge на смартфоне")
 			} else {
 				cleanup()
@@ -276,17 +275,15 @@ func monitor(ctx context.Context, path, key string, b *bridge, listener net.List
 	}
 }
 
-func homeURL() string {
-	icon := "data:image/png;base64," + base64.StdEncoding.EncodeToString(brandIcon)
-	page := strings.ReplaceAll(homePage, "{{icon}}", icon)
-	return "data:text/html;base64," + base64.StdEncoding.EncodeToString([]byte(page))
-}
-
-func browserArgs(profile, proxy, home string) []string {
+func browserArgs(profile, proxy, home string, localStatus ...string) []string {
+	bypass := "<-loopback>"
+	if len(localStatus) == 1 {
+		bypass += ";" + localStatus[0]
+	}
 	return []string{
 		"--user-data-dir=" + profile,
 		"--proxy-server=socks5://" + proxy,
-		"--proxy-bypass-list=<-loopback>",
+		"--proxy-bypass-list=" + bypass,
 		"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
 		"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
 		"--disable-quic", "--disable-background-networking", "--no-first-run",
@@ -309,18 +306,25 @@ func run() error {
 	}
 	// Prevent a second launcher from handing its URL to an existing browser
 	// process with a different proxy configuration.
-	lock := filepath.Join(root, "launcher.lock")
-	file, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	release, err := acquireProfile(filepath.Join(root, "launcher.lock"))
 	if err != nil {
-		return errors.New("Профиль занят или папка недоступна для записи")
+		return err
 	}
-	file.Close()
-	defer os.Remove(lock)
+	defer release()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
 	defer listener.Close()
+	statusListener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer statusListener.Close()
+	status := &launcherStatus{}
+	status.publish("Ищем телефон по USB…")
+	server := status.serve(statusListener)
+	defer server.Close()
 	var key [32]byte
 	if _, err := rand.Read(key[:]); err != nil {
 		return err
@@ -331,20 +335,21 @@ func run() error {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		monitor(ctx, adbPath, hex.EncodeToString(key[:]), b, listener)
+		monitor(ctx, adbPath, hex.EncodeToString(key[:]), b, status.publish)
 	}()
-	cmd := exec.Command(chrome, browserArgs(filepath.Join(root, "profile"), listener.Addr().String(), homeURL())...)
+	cmd := exec.Command(chrome, browserArgs(filepath.Join(root, "profile"), listener.Addr().String(), "http://"+statusListener.Addr().String()+"/", statusListener.Addr().String())...)
 	err = cmd.Run()
 	cancel()
 	<-done
-	return err
+	if err != nil {
+		return fmt.Errorf("Не удалось запустить Chromium: %w", err)
+	}
+	return nil
 }
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		fmt.Fprintln(os.Stderr, "Нажмите Enter для выхода.")
-		fmt.Scanln()
+		showError(err)
 		os.Exit(1)
 	}
 }

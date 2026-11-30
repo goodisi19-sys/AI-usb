@@ -40,6 +40,11 @@ func TestChromeProxyAndNoDirectFallback(t *testing.T) {
 			go simulatePhoneHTTP(conn)
 		}
 	}()
+	statusListener := listenForTest(t)
+	status := &launcherStatus{}
+	status.publish("Ready")
+	server := status.serve(statusListener)
+	defer server.Close()
 	load := func(url string, expectDisconnected bool) string {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -48,7 +53,7 @@ func TestChromeProxyAndNoDirectFallback(t *testing.T) {
 		if os.Getenv("USBAI_TEST_NO_SANDBOX") == "1" {
 			args = append(args, "--no-sandbox")
 		}
-		args = append(args, browserArgs(t.TempDir(), local.Addr().String(), url)...)
+		args = append(args, browserArgs(t.TempDir(), local.Addr().String(), url, statusListener.Addr().String())...)
 		data, err := exec.CommandContext(ctx, chrome, args...).CombinedOutput()
 		output := string(data)
 		if expectDisconnected && (strings.Contains(output, "ERR_SOCKS_CONNECTION_FAILED") ||
@@ -70,6 +75,9 @@ func TestChromeProxyAndNoDirectFallback(t *testing.T) {
 	}
 
 	state.configure("", "")
+	if got := load("http://"+statusListener.Addr().String()+"/", false); !strings.Contains(got, "usb-status") {
+		t.Fatal("the local status page was unavailable with the bridge disconnected")
+	}
 	if got := load(origin.URL, true); strings.Contains(got, "DIRECT-ORIGIN") || direct.Load() != 0 {
 		t.Fatal("Chrome connected directly when the bridge was unavailable")
 	}

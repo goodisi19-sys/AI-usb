@@ -140,10 +140,3 @@ func TestUSBDiscoveryDiagnostics(t *testing.T) {
 		})
 	}
 }
-
-func TestHomeURLFitsWindowsCommandLine(t *testing.T) {
-	// Reserve room for the browser path, profile path, and flags.
-	if size := len(homeURL()); size >= 24*1024 {
-		t.Fatalf("home page passed to Chromium is too large: %d bytes", size)
-	}
-}
